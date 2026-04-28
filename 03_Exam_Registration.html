@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Exam Registration System</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Courier New', monospace; background: #0f0f0f; color: #e0e0e0; }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .app-header { background: #1a1a2e; padding: 12px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #333; }
+  .app-header h1 { font-size: 14px; color: #4fc3f7; letter-spacing: 1px; flex: 1; }
+  .app-body { display: flex; flex: 1; overflow: hidden; }
+  .sidebar { width: 200px; background: #111; border-right: 1px solid #222; padding: 10px; overflow-y: auto; }
+  .sidebar h3 { font-size: 10px; color: #555; margin-bottom: 8px; letter-spacing: 2px; }
+  .sidebar-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; font-size: 11px; color: #bbb; border-radius: 3px; cursor: pointer; border: 1px solid transparent; margin-bottom: 3px; }
+  .sidebar-item:hover { background: #1a1a2e; border-color: #333; }
+  .badge { background: #4fc3f7; color: #000; font-size: 9px; padding: 1px 5px; border-radius: 10px; font-weight: bold; }
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .form-area { padding: 14px; border-bottom: 1px solid #1e1e1e; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .form-area label { font-size: 10px; color: #666; display: block; margin-bottom: 3px; }
+  .form-area input, .form-area select { background: #1a1a1a; border: 1px solid #333; color: #e0e0e0; padding: 6px 8px; font-size: 11px; border-radius: 3px; font-family: inherit; width: 130px; }
+  .form-area input:focus, .form-area select:focus { outline: none; border-color: #4fc3f7; }
+  .add-btn { background: #4fc3f7; color: #000; border: none; padding: 7px 14px; font-size: 11px; cursor: pointer; border-radius: 3px; font-weight: bold; font-family: inherit; }
+  .add-btn:hover { background: #81d4fa; }
+  .table-area { flex: 1; overflow-y: auto; padding: 0 14px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+  th { background: #111; color: #4fc3f7; padding: 8px; text-align: left; font-size: 10px; letter-spacing: 1px; border-bottom: 1px solid #222; }
+  td { padding: 7px 8px; border-bottom: 1px solid #1a1a1a; color: #ccc; }
+  tr:hover td { background: #111; }
+  .del-btn { background: none; border: 1px solid #444; color: #f66; padding: 2px 7px; cursor: pointer; font-size: 10px; border-radius: 2px; font-family: inherit; }
+  .del-btn:hover { background: #f66; color: #000; }
+  .status-badge { padding: 2px 7px; border-radius: 10px; font-size: 9px; font-weight: bold; }
+  .status-active { background: #1b4332; color: #6fcf97; }
+  .status-pending { background: #2d1b00; color: #f2994a; }
+  .status-inactive { background: #1a1a1a; color: #666; }
+  .empty { color: #444; font-size: 12px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="app-header">
+    <h1>EXAM REGISTRATION SYSTEM</h1>
+    <span id="totalCount" style="font-size:11px;color:#666;"></span>
+  </div>
+  <div class="app-body">
+    <div class="sidebar">
+      <h3>RECORDS</h3>
+      <div id="sidebarList"></div>
+    </div>
+    <div class="main">
+      <div class="form-area" id="formArea"></div>
+      <div class="table-area">
+        <table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SYSTEM = {
+  title: "EXAM REGISTRATION SYSTEM",
+  fields: [
+    {id:"name", label:"Student Name", type:"text"},
+    {id:"regno", label:"Reg. No", type:"text"},
+    {id:"exam", label:"Exam Name", type:"text"},
+    {id:"status", label:"Status", type:"select", options:["Registered","Confirmed","Absent","Pass","Fail"]}
+  ],
+  columns: ["ID","Name","Reg No","Exam","Status"],
+  rowMap: r => [r.id, r.name, r.regno, r.exam, r.status]
+};
+
+const Model = {
+  records: [], nextId: 1,
+  init() { this.records = []; this.nextId = 1; },
+  add(data) { const record = { id: "REC-" + String(this.nextId++).padStart(3,"0"), ...data }; this.records.push(record); return record; },
+  delete(id) { this.records = this.records.filter(r => r.id !== id); },
+  getAll() { return [...this.records]; },
+  count() { return this.records.length; }
+};
+
+const View = {
+  renderForm(fields) {
+    const fa = document.getElementById("formArea");
+    fa.innerHTML = "";
+    fields.forEach(f => {
+      const wrap = document.createElement("div");
+      const lbl = `<label>${f.label}</label>`;
+      if (f.type === "select") {
+        wrap.innerHTML = lbl + `<select id="f_${f.id}">${f.options.map(o=>`<option>${o}</option>`).join("")}</select>`;
+      } else {
+        wrap.innerHTML = lbl + `<input type="${f.type}" id="f_${f.id}" placeholder="${f.label}">`;
+      }
+      fa.appendChild(wrap);
+    });
+    const btn = document.createElement("button");
+    btn.className = "add-btn";
+    btn.textContent = "+ ADD RECORD";
+    btn.onclick = Controller.addRecord;
+    fa.appendChild(btn);
+  },
+  renderTable(columns, records, rowMap) {
+    const th = document.getElementById("tableHead");
+    const tb = document.getElementById("tableBody");
+    th.innerHTML = `<tr>${columns.map(c=>`<th>${c}</th>`).join("")}<th>ACTION</th></tr>`;
+    if (records.length === 0) { tb.innerHTML = `<tr><td colspan="${columns.length+1}" class="empty">No records yet.</td></tr>`; return; }
+    tb.innerHTML = records.map(r => {
+      const cells = rowMap(r);
+      const statusVal = r.status || "";
+      const statusClass = statusVal.includes("Pass") || statusVal.includes("Confirmed") ? "status-active" : statusVal.includes("Registered") || statusVal.includes("Absent") ? "status-pending" : "status-inactive";
+      const rendered = cells.map((c, i) => i === cells.length - 1 ? `<td><span class="status-badge ${statusClass}">${c}</span></td>` : `<td>${c}</td>`).join("");
+      return `<tr>${rendered}<td><button class="del-btn" onclick="Controller.confirmRegistration('${r.id}')">CONFIRM</button> <button class="del-btn" onclick="Controller.deleteRecord('${r.id}')">DEL</button></td></tr>`;
+    }).join("");
+  },
+  renderSidebar(records) {
+    const sl = document.getElementById("sidebarList");
+    if (records.length === 0) { sl.innerHTML = `<div class="empty" style="font-size:10px;padding:10px 0">Empty</div>`; return; }
+    sl.innerHTML = records.map(r => {
+      const name = r.name || "Record";
+      const statusClass = r.status && r.status.includes("Pass") ? "status-active" : "status-pending";
+      return `<div class="sidebar-item"><span>${name.substring(0,16)}</span><span class="badge ${statusClass}" style="background:none;color:#666;font-size:9px;">${r.id}</span></div>`;
+    }).join("");
+  },
+  updateCount(n) { document.getElementById("totalCount").textContent = `${n} record${n!==1?"s":""}`;  }
+};
+
+const Controller = {
+  load() { Model.init(); View.renderForm(SYSTEM.fields); this.refresh(); },
+  addRecord() {
+    const data = {}; let valid = true;
+    SYSTEM.fields.forEach(f => { const el = document.getElementById("f_" + f.id); data[f.id] = el.value.trim(); if (!data[f.id] && f.type !== "select") valid = false; });
+    if (!valid) { alert("Please fill all fields."); return; }
+    Model.add(data);
+    SYSTEM.fields.forEach(f => { if (f.type !== "select") document.getElementById("f_" + f.id).value = ""; });
+    Controller.refresh();
+  },
+
+  confirmRegistration(id) {
+    const rec = Model.getAll().find(r => r.id === id);
+    if (!rec) return;
+    rec.status = 'Confirmed';
+    this.refresh();
+  },
+  deleteRecord(id) { Model.delete(id); Controller.refresh(); },
+  refresh() { const records = Model.getAll(); View.renderTable(SYSTEM.columns, records, SYSTEM.rowMap); View.renderSidebar(records); View.updateCount(Model.count()); }
+};
+
+window.onload = () => Controller.load();
+</script>
+</body>
+</html>

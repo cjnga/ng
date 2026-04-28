@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Simple Banking System</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Courier New', monospace; background: #0f0f0f; color: #e0e0e0; }
+    .app { display:flex; flex-direction:column; height:100vh; }
+    .app-header { background:#1a1a2e; padding:12px 16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #333; }
+    .app-header h1{font-size:14px;color:#4fc3f7;flex:1}
+    .app-body{display:flex;flex:1;overflow:hidden}
+    .sidebar{width:220px;background:#111;border-right:1px solid #222;padding:10px;overflow:auto}
+    .sidebar h3{font-size:11px;color:#555;margin-bottom:8px}
+    .sidebar-item{display:flex;justify-content:space-between;padding:6px 8px;color:#bbb;border-radius:3px;margin-bottom:4px}
+    .main{flex:1;display:flex;flex-direction:column}
+    .form-area{padding:12px;border-bottom:1px solid #1e1e1e;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+    .form-card{background:#0d1114;padding:10px;border:1px solid #222;border-radius:6px}
+    label{font-size:11px;color:#9aa;display:block;margin-bottom:6px}
+    input,select{background:#121216;border:1px solid #333;color:#e0e0e0;padding:6px 8px;border-radius:4px;font-family:inherit}
+    .btn{background:#4fc3f7;color:#000;border:none;padding:8px 12px;border-radius:4px;cursor:pointer}
+    .btn:disabled{opacity:0.6;cursor:default}
+    .table-area{flex:1;overflow:auto;padding:10px}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th{background:#111;color:#4fc3f7;padding:8px;text-align:left;border-bottom:1px solid #222}
+    td{padding:8px;border-bottom:1px solid #151515;color:#ccc}
+    .status{font-weight:bold;padding:4px 8px;border-radius:10px}
+    .badge{background:#4fc3f7;color:#000;padding:2px 6px;border-radius:8px;font-size:11px}
+    .empty{color:#444;padding:14px;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="app-header">
+      <h1>SIMPLE BANKING SYSTEM</h1>
+      <div id="totalCount" style="font-size:12px;color:#aaa"></div>
+    </div>
+    <div class="app-body">
+      <div class="sidebar">
+        <h3>ACCOUNTS</h3>
+        <div id="sidebarList"></div>
+      </div>
+      <div class="main">
+        <div class="form-area" id="formArea">
+          <div class="form-card">
+            <label>Create Account</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="acc_name" placeholder="Account holder name">
+              <select id="acc_type"><option>Savings</option><option>Current</option></select>
+              <input id="acc_deposit" placeholder="Initial deposit" type="number" min="0" style="width:120px">
+              <button class="btn" id="createBtn">Create</button>
+            </div>
+          </div>
+
+          <div class="form-card">
+            <label>Transfer Funds</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="from_acc"></select>
+              <select id="to_acc"></select>
+              <input id="transfer_amt" type="number" min="0" placeholder="Amount" style="width:120px">
+              <button class="btn" id="transferBtn">Transfer</button>
+            </div>
+            <div style="margin-top:6px;color:#999;font-size:11px">Transfers validate balance; same-account transfers are blocked.</div>
+          </div>
+        </div>
+
+        <div class="table-area">
+          <table>
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Model
+    const Model = {
+      records: [], nextId: 1,
+      init() { this.records = []; this.nextId = 1; },
+      addAccount(data) {
+        const record = { id: 'AC-' + String(this.nextId++).padStart(3,'0'), name: data.name, type: data.type, balance: Number(data.balance) };
+        this.records.push(record);
+        return record;
+      },
+      getAll() { return [...this.records]; },
+      getById(id) { return this.records.find(r => r.id === id); },
+      update(id, patch) { const r = this.getById(id); if(r) Object.assign(r, patch); },
+      count() { return this.records.length; }
+    };
+
+    // View
+    const View = {
+      renderTable(records) {
+        const th = document.getElementById('tableHead');
+        const tb = document.getElementById('tableBody');
+        th.innerHTML = '<tr><th>ID</th><th>Name</th><th>Type</th><th>Balance</th><th>Action</th></tr>';
+        if(records.length === 0) { tb.innerHTML = '<tr><td colspan="5" class="empty">No accounts. Create one above.</td></tr>'; return; }
+        tb.innerHTML = records.map(r => `
+          <tr>
+            <td>${r.id}</td>
+            <td>${r.name}</td>
+            <td>${r.type}</td>
+            <td>₹${Number(r.balance).toFixed(2)}</td>
+            <td><button onclick="Controller.deleteAccount('${r.id}')" style="background:#400;color:#fff;border:none;padding:6px;border-radius:4px;cursor:pointer">Delete</button></td>
+          </tr>
+        `).join('');
+      },
+      renderSidebar(records) {
+        const el = document.getElementById('sidebarList');
+        if(records.length === 0) { el.innerHTML = '<div class="empty">No accounts</div>'; return; }
+        el.innerHTML = records.map(r => `<div class="sidebar-item"><span>${r.name} (${r.type})</span><span class="badge">${r.id}</span></div>`).join('');
+      },
+      updateSelectors(records) {
+        const from = document.getElementById('from_acc');
+        const to = document.getElementById('to_acc');
+        const opts = records.map(r => `<option value="${r.id}">${r.id} — ${r.name} (₹${Number(r.balance).toFixed(2)})</option>`).join('');
+        from.innerHTML = '<option disabled selected value="">From account</option>' + opts;
+        to.innerHTML = '<option disabled selected value="">To account</option>' + opts;
+      },
+      updateCount(n) { document.getElementById('totalCount').textContent = `${n} account${n!==1?'s':''}`; }
+    };
+
+    // Controller
+    const Controller = {
+      init() {
+        Model.init();
+        document.getElementById('createBtn').onclick = () => this.createAccount();
+        document.getElementById('transferBtn').onclick = () => this.transferFunds();
+        this.refresh();
+      },
+      createAccount() {
+        const name = document.getElementById('acc_name').value.trim();
+        const type = document.getElementById('acc_type').value;
+        const deposit = Number(document.getElementById('acc_deposit').value || 0);
+        if(!name) { alert('Enter account holder name.'); return; }
+        if(isNaN(deposit) || deposit < 0) { alert('Initial deposit must be >= 0'); return; }
+        Model.addAccount({ name, type, balance: deposit });
+        document.getElementById('acc_name').value = '';
+        document.getElementById('acc_deposit').value = '';
+        this.refresh();
+      },
+      transferFunds() {
+        const fromId = document.getElementById('from_acc').value;
+        const toId = document.getElementById('to_acc').value;
+        const amt = Number(document.getElementById('transfer_amt').value || 0);
+        if(!fromId || !toId) { alert('Select both accounts.'); return; }
+        if(fromId === toId) { alert('Cannot transfer to the same account.'); return; }
+        if(isNaN(amt) || amt <= 0) { alert('Enter amount > 0'); return; }
+        const from = Model.getById(fromId);
+        const to = Model.getById(toId);
+        if(!from || !to) { alert('Invalid account selection.'); return; }
+        if(from.balance < amt) { alert('Insufficient balance in source account.'); return; }
+        from.balance = Number((from.balance - amt).toFixed(2));
+        to.balance = Number((to.balance + amt).toFixed(2));
+        document.getElementById('transfer_amt').value = '';
+        this.refresh();
+        alert(`Transferred ₹${amt.toFixed(2)} from ${from.id} to ${to.id}`);
+      },
+      deleteAccount(id) {
+        if(!confirm('Delete account ' + id + ' ?')) return;
+        Model.records = Model.records.filter(r => r.id !== id);
+        this.refresh();
+      },
+      refresh() {
+        const recs = Model.getAll();
+        View.renderTable(recs);
+        View.renderSidebar(recs);
+        View.updateSelectors(recs);
+        View.updateCount(Model.count());
+      }
+    };
+
+    window.Controller = Controller; // expose for buttons
+    window.onload = () => Controller.init();
+  </script>
+</body>
+</html>
